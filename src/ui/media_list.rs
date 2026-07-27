@@ -1,7 +1,7 @@
 use crate::app::App;
 use crate::models::MediaType;
 use ratatui::{
-    layout::{Constraint, Direction, Layout, Rect},
+    layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap},
@@ -117,11 +117,16 @@ pub fn render_media_list(f: &mut Frame, area: Rect, app: &mut App) {
         let inner_poster_area = poster_block.inner(preview_chunks[0]);
         f.render_widget(poster_block, preview_chunks[0]);
 
-        // Render native high-res poster image if protocol is loaded, else placeholder text
         if let Some(path) = &selected.poster_path {
-            if let Some(protocol) = app.poster_manager.get_mut(path) {
-                let image_widget = StatefulImage::default();
-                f.render_stateful_widget(image_widget, inner_poster_area, protocol);
+            if let Some(poster_data) = app.poster_manager.get_mut(path) {
+                if let Some(protocol) = &mut poster_data.protocol {
+                    let image_widget = StatefulImage::default();
+                    f.render_stateful_widget(image_widget, inner_poster_area, protocol);
+                } else {
+                    let poster_p = Paragraph::new(poster_data.high_res_halfblocks.clone())
+                        .alignment(Alignment::Center);
+                    f.render_widget(poster_p, inner_poster_area);
+                }
             } else {
                 let placeholder = Paragraph::new("\n\n  🖼️ Fetching picture...")
                     .style(Style::default().fg(Color::DarkGray));

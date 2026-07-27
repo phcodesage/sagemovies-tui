@@ -18,7 +18,7 @@ pub fn render_header(f: &mut Frame, area: Rect, app: &App) {
         Span::styled(" 🎬 SAGE", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
         Span::styled("MOVIES ", Style::default().fg(Color::LightMagenta).add_modifier(Modifier::BOLD)),
         Span::styled("TUI ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-        Span::styled("v0.1.0 ", Style::default().fg(Color::DarkGray)),
+        Span::styled(format!("v{} ", env!("CARGO_PKG_VERSION")), Style::default().fg(Color::DarkGray)),
         Span::styled(format!(" │ Player: {} ", app.preferred_player), Style::default().fg(Color::Green)),
     ]);
 
