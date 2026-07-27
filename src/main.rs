@@ -3,6 +3,7 @@ mod config;
 mod iptv;
 mod models;
 mod player;
+mod poster;
 mod tmdb;
 mod ui;
 
@@ -17,7 +18,7 @@ use crossterm::{
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
-use ratatui::{backend::CrosstermBackend, Terminal};
+use ratatui::{backend::CrosstermBackend, text::Line, Terminal};
 use std::io;
 use tokio::sync::mpsc;
 
@@ -45,6 +46,7 @@ pub enum AppEvent {
     SearchSuccess(Vec<models::MediaItem>),
     SeasonsSuccess(Vec<models::TvSeason>),
     EpisodesSuccess(i32, Vec<models::TvEpisode>),
+    PosterLoaded(String, Vec<Line<'static>>),
     FetchError(String),
 }
 
@@ -107,6 +109,9 @@ async fn main() -> Result<()> {
 
     // Main loop
     loop {
+        // Trigger poster load for currently highlighted title
+        trigger_poster_fetch(&app, tx.clone());
+
         terminal.draw(|f| ui::render(f, &app))?;
 
         if let Some(event) = rx.recv().await {
@@ -155,6 +160,9 @@ async fn main() -> Result<()> {
                         selected_ep_idx: 0,
                     };
                 }
+                AppEvent::PosterLoaded(poster_path, lines) => {
+                    app.poster_cache.insert(poster_path, lines);
+                }
                 AppEvent::FetchError(err) => {
                     app.is_loading = false;
                     app.status_message = Some(format!("Error fetching data: {}", err));
@@ -170,6 +178,21 @@ async fn main() -> Result<()> {
 
     println!("Thank you for using SageMovies TUI!");
     Ok(())
+}
+
+fn trigger_poster_fetch(app: &App, tx: mpsc::Sender<AppEvent>) {
+    if let Some(item) = app.get_selected_item() {
+        if let Some(poster_path) = &item.poster_path {
+            if app.poster_cache.get(poster_path).is_none() {
+                let path = poster_path.clone();
+                tokio::spawn(async move {
+                    if let Ok(lines) = poster::fetch_and_render_poster(path.clone(), 30).await {
+                        let _ = tx.send(AppEvent::PosterLoaded(path, lines)).await;
+                    }
+                });
+            }
+        }
+    }
 }
 
 fn trigger_tab_fetch(app: &App, tx: mpsc::Sender<AppEvent>) {

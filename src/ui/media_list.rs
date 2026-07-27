@@ -1,5 +1,6 @@
 use crate::app::App;
 use crate::models::MediaType;
+use crate::poster::generate_ascii_fallback_poster;
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
@@ -25,10 +26,10 @@ pub fn render_media_list(f: &mut Frame, area: Rect, app: &App) {
         return;
     }
 
-    // Split area into left list (60%) and right preview panel (40%)
+    // Split area into left list (55%) and right preview panel (45%)
     let chunks = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(60), Constraint::Percentage(40)])
+        .constraints([Constraint::Percentage(55), Constraint::Percentage(45)])
         .split(area);
 
     let list_items: Vec<ListItem> = app
@@ -99,9 +100,35 @@ pub fn render_media_list(f: &mut Frame, area: Rect, app: &App) {
     state.select(Some(app.selected_item_idx));
     f.render_stateful_widget(list, chunks[0], &mut state);
 
-    // Right Preview Panel
+    // Right Preview Panel with Movie Poster & Metadata
     if let Some(selected) = app.get_selected_item() {
+        let preview_chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Min(10), Constraint::Length(12)])
+            .split(chunks[1]);
+
         let is_fav = app.config.is_in_watchlist(selected.id);
+
+        // Poster widget: check if cached image lines exist, else generated fallback
+        let poster_lines = if let Some(path) = &selected.poster_path {
+            if let Some(cached_lines) = app.poster_cache.get(path) {
+                cached_lines.clone()
+            } else {
+                generate_ascii_fallback_poster(&selected.title, &selected.display_year())
+            }
+        } else {
+            generate_ascii_fallback_poster(&selected.title, &selected.display_year())
+        };
+
+        let poster_p = Paragraph::new(poster_lines).block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" 🖼️ Movie Poster ")
+                .border_style(Style::default().fg(Color::LightMagenta)),
+        );
+        f.render_widget(poster_p, preview_chunks[0]);
+
+        // Metadata widget
         let preview_text = vec![
             Line::from(vec![
                 Span::styled("Title: ", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
@@ -110,42 +137,35 @@ pub fn render_media_list(f: &mut Frame, area: Rect, app: &App) {
             Line::from(vec![
                 Span::styled("Type: ", Style::default().fg(Color::Cyan)),
                 Span::styled(format!("{}", selected.media_type), Style::default().fg(Color::Yellow)),
-                Span::styled("  Release: ", Style::default().fg(Color::Cyan)),
+                Span::styled("  Year: ", Style::default().fg(Color::Cyan)),
                 Span::styled(selected.display_year(), Style::default().fg(Color::LightGreen)),
-            ]),
-            Line::from(vec![
-                Span::styled("Rating: ", Style::default().fg(Color::Cyan)),
+                Span::styled("  Rating: ", Style::default().fg(Color::Cyan)),
                 Span::styled(selected.display_rating(), Style::default().fg(Color::Yellow)),
                 Span::styled(
-                    if is_fav { "  [⭐ In Watchlist]" } else { "" },
+                    if is_fav { " [⭐ Favorite]" } else { "" },
                     Style::default().fg(Color::Yellow),
                 ),
             ]),
-            Line::from(""),
-            Line::from(Span::styled("Overview:", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))),
             Line::from(Span::styled(
                 selected.overview.as_deref().unwrap_or("No description available."),
                 Style::default().fg(Color::Gray),
             )),
             Line::from(""),
             Line::from(vec![
-                Span::styled("Controls:", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
+                Span::styled("Controls: ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
+                Span::styled("[Enter] Details | [p] Play | [f] Favorite | [/] Search", Style::default().fg(Color::White)),
             ]),
-            Line::from("  [Enter] View Details & Seasons"),
-            Line::from("  [p] Play Immediately"),
-            Line::from("  [f] Add/Remove Watchlist"),
-            Line::from("  [/] Search catalog"),
         ];
 
-        let preview = Paragraph::new(preview_text)
+        let meta_p = Paragraph::new(preview_text)
             .block(
                 Block::default()
                     .borders(Borders::ALL)
-                    .title(" Quick Preview ")
-                    .border_style(Style::default().fg(Color::Magenta)),
+                    .title(" Details ")
+                    .border_style(Style::default().fg(Color::Cyan)),
             )
             .wrap(Wrap { trim: true });
 
-        f.render_widget(preview, chunks[1]);
+        f.render_widget(meta_p, preview_chunks[1]);
     }
 }
