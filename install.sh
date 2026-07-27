@@ -3,11 +3,10 @@ set -e
 
 REPO="phcodesage/sagemovies-tui"
 BINARY_NAME="sagemovies-tui"
-ALIAS_NAME="moviebox-tui"
 INSTALL_DIR="${HOME}/.local/bin"
 
 echo "========================================================"
-echo "   🎬 Installing SageMovies TUI / MovieBox TUI..."
+echo "   🎬 Installing SageMovies TUI (${BINARY_NAME})..."
 echo "========================================================"
 
 mkdir -p "${INSTALL_DIR}"
@@ -17,7 +16,7 @@ if command -v cargo >/dev/null 2>&1; then
     cargo install --git "https://github.com/${REPO}.git" --force
     echo ""
     echo "✅ Installation complete!"
-    echo "🚀 Run 'sagemovies-tui' or 'moviebox-tui' in your terminal to start streaming!"
+    echo "🚀 Run '${BINARY_NAME}' in your terminal to start streaming!"
     exit 0
 fi
 

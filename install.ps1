@@ -4,7 +4,7 @@ $Repo = "phcodesage/sagemovies-tui"
 $BinaryName = "sagemovies-tui"
 
 Write-Host "========================================================" -ForegroundColor Cyan
-Write-Host "   🎬 Installing SageMovies TUI / MovieBox TUI..." -ForegroundColor Cyan
+Write-Host "   🎬 Installing SageMovies TUI ($BinaryName)..." -ForegroundColor Cyan
 Write-Host "========================================================" -ForegroundColor Cyan
 
 if (Get-Command cargo -ErrorAction SilentlyContinue) {
@@ -12,7 +12,7 @@ if (Get-Command cargo -ErrorAction SilentlyContinue) {
     cargo install --git "https://github.com/$Repo.git" --force
     Write-Host ""
     Write-Host "✅ Installation complete!" -ForegroundColor Green
-    Write-Host "🚀 Run 'sagemovies-tui' or 'moviebox-tui' in your terminal to start streaming!" -ForegroundColor Green
+    Write-Host "🚀 Run '$BinaryName' in your terminal to start streaming!" -ForegroundColor Green
     exit 0
 }
 

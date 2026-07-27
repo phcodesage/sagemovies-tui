@@ -1,6 +1,6 @@
-# 🎬 SageMovies TUI / MovieBox TUI
+# 🎬 SageMovies TUI (`sagemovies-tui`)
 
-> A modern Rust-based terminal user interface (TUI) for **SageMovies** and **MovieBox**. Fast, lightweight, keyboard-first, and cross-platform.
+> A modern Rust-based terminal user interface (TUI) for **SageMovies**. Fast, lightweight, keyboard-first, and cross-platform.
 > Stream movies, TV series, anime, and 24/7 live TV directly from your terminal into your favorite media player.
 
 [![Rust](https://img.shields.io/badge/rust-1.80%2B-orange.svg?logo=rust)](https://www.rust-lang.org)
@@ -11,7 +11,7 @@
 
 ## ⚡ Quick Installation
 
-The easiest way to install and run **SageMovies TUI** / **MovieBox TUI** is using the quick install command below:
+The easiest way to install and run **SageMovies TUI** is using the quick install command below:
 
 ### 🍎 macOS & 🐧 Linux
 
@@ -88,17 +88,15 @@ cargo build --release
 ```bash
 # Launch interactive TUI
 sagemovies-tui
-# or
-moviebox-tui
 
 # Search directly from terminal launch
-moviebox-tui --query "Inception"
+sagemovies-tui --query "Inception"
 
 # Open specific category
-moviebox-tui --category anime
+sagemovies-tui --category anime
 
 # Specify preferred player
-moviebox-tui --player vlc
+sagemovies-tui --player vlc
 ```
 
 ---

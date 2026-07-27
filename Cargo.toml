@@ -3,16 +3,12 @@ name = "sagemovies-tui"
 version = "0.1.0"
 edition = "2021"
 authors = ["Rechcel Toledo <rechceltoledo@gmail.com>", "Antigravity"]
-description = "A modern Rust based terminal user interface for SageMovies & MovieBox. Stream movies, TV series, anime, and live TV from your terminal."
+description = "A modern Rust based terminal user interface for SageMovies. Stream movies, TV series, anime, and live TV from your terminal."
 repository = "https://github.com/phcodesage/sagemovies-tui"
 license = "MIT"
 
 [[bin]]
 name = "sagemovies-tui"
-path = "src/main.rs"
-
-[[bin]]
-name = "moviebox-tui"
 path = "src/main.rs"
 
 [dependencies]
