@@ -111,7 +111,7 @@ pub fn render_media_list(f: &mut Frame, area: Rect, app: &mut App) {
 
         let poster_block = Block::default()
             .borders(Borders::ALL)
-            .title(" 🖼️ Movie Poster ")
+            .title(" 🖼️ Movie Poster (Press 'v' for Full HD Picture) ")
             .border_style(Style::default().fg(Color::LightMagenta));
 
         let inner_poster_area = poster_block.inner(preview_chunks[0]);
@@ -163,7 +163,7 @@ pub fn render_media_list(f: &mut Frame, area: Rect, app: &mut App) {
             Line::from(""),
             Line::from(vec![
                 Span::styled("Controls: ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-                Span::styled("[Enter] Details | [p] Play | [f] Favorite | [/] Search", Style::default().fg(Color::White)),
+                Span::styled("[v] Open Original HD Picture | [p] Play | [f] Fav | [/] Search", Style::default().fg(Color::White)),
             ]),
         ];
 

@@ -3,12 +3,14 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui_image::{picker::Picker, protocol::StatefulProtocol};
 use std::collections::HashMap;
+use std::fs;
 
-const TMDB_IMG_BASE: &str = "https://image.tmdb.org/t/p/w500";
+const TMDB_IMG_BASE: &str = "https://image.tmdb.org/t/p/original";
 
 pub struct PosterData {
     pub protocol: Option<StatefulProtocol>,
     pub high_res_halfblocks: Vec<Line<'static>>,
+    pub local_file_path: Option<String>,
 }
 
 pub struct PosterManager {
@@ -29,7 +31,7 @@ impl PosterManager {
         self.cache.get_mut(poster_path)
     }
 
-    pub fn insert_img(&mut self, poster_path: String, img: DynamicImage) {
+    pub fn insert_img(&mut self, poster_path: String, img: DynamicImage, local_file_path: Option<String>) {
         let protocol = self.picker.new_resize_protocol(img.clone());
         let high_res_halfblocks = render_high_res_halfblocks(&img, 64, 60);
 
@@ -38,24 +40,56 @@ impl PosterManager {
             PosterData {
                 protocol: Some(protocol),
                 high_res_halfblocks,
+                local_file_path,
             },
         );
     }
 }
 
-pub async fn fetch_poster_image(poster_path: String) -> anyhow::Result<(String, DynamicImage)> {
+pub async fn fetch_poster_image(poster_path: String) -> anyhow::Result<(String, DynamicImage, Option<String>)> {
     let url = format!("{}{}", TMDB_IMG_BASE, poster_path);
     let bytes = reqwest::get(&url).await?.bytes().await?;
+
+    let local_file_path = save_poster_to_disk(&poster_path, &bytes).ok();
     let img = image::load_from_memory(&bytes)?;
-    Ok((poster_path, img))
+
+    Ok((poster_path, img, local_file_path))
 }
 
-fn render_high_res_halfblocks(img: &DynamicImage, target_width: u32, target_lines: u32) -> Vec<Line<'static>> {
+fn save_poster_to_disk(poster_path: &str, bytes: &[u8]) -> std::io::Result<String> {
+    let mut temp_dir = std::env::temp_dir();
+    temp_dir.push("sagemovies_posters");
+    fs::create_dir_all(&temp_dir)?;
+
+    let clean_filename = poster_path.trim_start_matches('/');
+    let target_file = temp_dir.join(clean_filename);
+
+    fs::write(&target_file, bytes)?;
+    Ok(target_file.to_string_lossy().to_string())
+}
+
+pub fn open_original_hd_picture(local_path: &str) {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("qlmanage")
+            .arg("-p")
+            .arg(local_path)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = open::that(local_path);
+    }
+}
+
+fn render_high_res_halfblocks(img: &DynamicImage, target_width: u32, _target_lines: u32) -> Vec<Line<'static>> {
     let aspect_ratio = img.height() as f32 / img.width() as f32;
     let pixel_width = target_width.max(30).min(80);
     let pixel_height = ((pixel_width as f32 * aspect_ratio).round() as u32).max(30).min(100);
 
-    // Lanczos3 resampler produces sharp edges and readable poster text
     let resized = img.resize_exact(pixel_width, pixel_height, image::imageops::FilterType::Lanczos3);
     let rgba = resized.to_rgba8();
 

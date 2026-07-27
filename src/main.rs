@@ -47,7 +47,7 @@ pub enum AppEvent {
     SearchSuccess(Vec<models::MediaItem>),
     SeasonsSuccess(Vec<models::TvSeason>),
     EpisodesSuccess(i32, Vec<models::TvEpisode>),
-    PosterLoaded(String, DynamicImage),
+    PosterLoaded(String, DynamicImage, Option<String>),
     FetchError(String),
 }
 
@@ -162,8 +162,8 @@ async fn main() -> Result<()> {
                         selected_ep_idx: 0,
                     };
                 }
-                AppEvent::PosterLoaded(poster_path, img) => {
-                    app.poster_manager.insert_img(poster_path, img);
+                AppEvent::PosterLoaded(poster_path, img, local_path) => {
+                    app.poster_manager.insert_img(poster_path, img, local_path);
                 }
                 AppEvent::FetchError(err) => {
                     app.is_loading = false;
@@ -188,8 +188,8 @@ fn trigger_poster_fetch(app: &App, tx: mpsc::Sender<AppEvent>) {
             if !app.poster_manager.cache.contains_key(poster_path) {
                 let path = poster_path.clone();
                 tokio::spawn(async move {
-                    if let Ok((path, img)) = poster::fetch_poster_image(path).await {
-                        let _ = tx.send(AppEvent::PosterLoaded(path, img)).await;
+                    if let Ok((path, img, local_path)) = poster::fetch_poster_image(path).await {
+                        let _ = tx.send(AppEvent::PosterLoaded(path, img, local_path)).await;
                     }
                 });
             }
@@ -345,6 +345,20 @@ async fn handle_key_input(app: &mut App, key: event::KeyEvent, tx: mpsc::Sender<
         }
         KeyCode::Char('/') | KeyCode::Char('s') if app.modal == Modal::None => {
             app.input_mode = InputMode::Search;
+        }
+        KeyCode::Char('v') => {
+            if let Some(item) = app.get_selected_item().cloned() {
+                if let Some(poster_path) = &item.poster_path {
+                    if let Some(data) = app.poster_manager.get_mut(poster_path) {
+                        if let Some(local_path) = &data.local_file_path {
+                            poster::open_original_hd_picture(local_path);
+                            app.status_message = Some(format!("🖼️ Opened original HD poster picture for '{}'", item.title));
+                        } else {
+                            app.status_message = Some("🖼️ Poster picture is still downloading... try again in a second.".to_string());
+                        }
+                    }
+                }
+            }
         }
         KeyCode::Char('f') => {
             app.toggle_watchlist_selected();
