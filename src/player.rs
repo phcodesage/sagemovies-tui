@@ -3,6 +3,7 @@ use std::process::Command;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MediaPlayer {
+    MpvTerminal,
     Vlc,
     Mpv,
     Ffplay,
@@ -13,9 +14,10 @@ pub enum MediaPlayer {
 impl std::fmt::Display for MediaPlayer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            MediaPlayer::MpvTerminal => write!(f, "MPV Terminal Direct (Inline)"),
             MediaPlayer::Vlc => write!(f, "VLC Media Player"),
-            MediaPlayer::Mpv => write!(f, "MPV Player"),
-            MediaPlayer::Ffplay => write!(f, "FFplay"),
+            MediaPlayer::Mpv => write!(f, "MPV Window Player"),
+            MediaPlayer::Ffplay => write!(f, "FFplay Window"),
             MediaPlayer::Browser => write!(f, "System Web Browser"),
             MediaPlayer::Auto => write!(f, "Auto (Best Available)"),
         }
@@ -28,11 +30,12 @@ impl PlayerLauncher {
     pub fn find_available_players() -> Vec<MediaPlayer> {
         let mut players = Vec::new();
 
+        if Self::has_binary("mpv") {
+            players.push(MediaPlayer::MpvTerminal);
+            players.push(MediaPlayer::Mpv);
+        }
         if Self::has_binary("vlc") || Self::has_binary("/opt/homebrew/bin/vlc") {
             players.push(MediaPlayer::Vlc);
-        }
-        if Self::has_binary("mpv") {
-            players.push(MediaPlayer::Mpv);
         }
         if Self::has_binary("ffplay") || Self::has_binary("/opt/homebrew/bin/ffplay") {
             players.push(MediaPlayer::Ffplay);
@@ -63,6 +66,13 @@ impl PlayerLauncher {
         };
 
         match player {
+            MediaPlayer::MpvTerminal => {
+                let mut cmd = Command::new("mpv");
+                cmd.arg("--vo=tca").arg(target_url);
+
+                cmd.spawn().map_err(|e| anyhow!("Failed to launch MPV Terminal mode: {}", e))?;
+                Ok("Playing video directly inside Terminal via MPV (TCA)".to_string())
+            }
             MediaPlayer::Vlc => {
                 let vlc_path = if std::path::Path::new("/opt/homebrew/bin/vlc").exists() {
                     "/opt/homebrew/bin/vlc"
@@ -74,14 +84,14 @@ impl PlayerLauncher {
                 cmd.arg("--quiet").arg(target_url);
 
                 cmd.spawn().map_err(|e| anyhow!("Failed to launch VLC: {}", e))?;
-                Ok("Launched in VLC Media Player".to_string())
+                Ok("Launched stream in VLC Media Player".to_string())
             }
             MediaPlayer::Mpv => {
                 let mut cmd = Command::new("mpv");
                 cmd.arg(target_url);
 
                 cmd.spawn().map_err(|e| anyhow!("Failed to launch MPV: {}", e))?;
-                Ok("Launched in MPV Player".to_string())
+                Ok("Launched stream in MPV Window Player".to_string())
             }
             MediaPlayer::Ffplay => {
                 let ffplay_path = if std::path::Path::new("/opt/homebrew/bin/ffplay").exists() {
@@ -91,10 +101,10 @@ impl PlayerLauncher {
                 };
 
                 let mut cmd = Command::new(ffplay_path);
-                cmd.arg("-nodisp").arg("-autoexit").arg(target_url);
+                cmd.arg("-autoexit").arg(target_url);
 
                 cmd.spawn().map_err(|e| anyhow!("Failed to launch FFplay: {}", e))?;
-                Ok("Launched in FFplay".to_string())
+                Ok("Launched stream in FFplay".to_string())
             }
             MediaPlayer::Browser => {
                 open::that(target_url).map_err(|e| anyhow!("Failed to open browser: {}", e))?;

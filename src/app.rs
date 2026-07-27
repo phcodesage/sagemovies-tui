@@ -82,6 +82,7 @@ impl App {
     pub fn new() -> Self {
         let config = AppConfig::load();
         let preferred_player = match config.default_player.as_deref() {
+            Some("mpv-terminal") => MediaPlayer::MpvTerminal,
             Some("vlc") => MediaPlayer::Vlc,
             Some("mpv") => MediaPlayer::Mpv,
             Some("ffplay") => MediaPlayer::Ffplay,
@@ -166,6 +167,7 @@ impl App {
         let next_pos = (current_pos + 1) % players.len();
         self.preferred_player = players[next_pos].clone();
         self.config.default_player = Some(match self.preferred_player {
+            MediaPlayer::MpvTerminal => "mpv-terminal".to_string(),
             MediaPlayer::Vlc => "vlc".to_string(),
             MediaPlayer::Mpv => "mpv".to_string(),
             MediaPlayer::Ffplay => "ffplay".to_string(),

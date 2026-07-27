@@ -186,7 +186,7 @@ fn trigger_poster_fetch(app: &App, tx: mpsc::Sender<AppEvent>) {
             if app.poster_cache.get(poster_path).is_none() {
                 let path = poster_path.clone();
                 tokio::spawn(async move {
-                    if let Ok(lines) = poster::fetch_and_render_poster(path.clone(), 30).await {
+                    if let Ok(lines) = poster::fetch_and_render_poster(path.clone(), 54, 24).await {
                         let _ = tx.send(AppEvent::PosterLoaded(path, lines)).await;
                     }
                 });

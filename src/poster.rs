@@ -2,7 +2,8 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use std::collections::HashMap;
 
-const TMDB_IMG_BASE: &str = "https://image.tmdb.org/t/p/w185";
+// Use higher resolution image source for crisp details
+const TMDB_IMG_BASE: &str = "https://image.tmdb.org/t/p/w500";
 
 #[derive(Clone, Default)]
 pub struct PosterCache {
@@ -25,26 +26,27 @@ impl PosterCache {
     }
 }
 
-pub async fn fetch_and_render_poster(poster_path: String, target_width: u32) -> anyhow::Result<Vec<Line<'static>>> {
+pub async fn fetch_and_render_poster(poster_path: String, target_width: u32, target_lines: u32) -> anyhow::Result<Vec<Line<'static>>> {
     let url = format!("{}{}", TMDB_IMG_BASE, poster_path);
     let bytes = reqwest::get(&url).await?.bytes().await?;
 
     let img = image::load_from_memory(&bytes)?;
-    let aspect_ratio = img.height() as f32 / img.width() as f32;
+    
+    // Each half-block character represents 1 column by 2 rows of pixels
+    let pixel_width = target_width.max(30).min(90);
+    let pixel_height = (target_lines * 2).max(30).min(90);
 
-    // Characters are ~1x2 in aspect ratio, so height in characters is target_width * aspect_ratio
-    let target_height = ((target_width as f32 * aspect_ratio).round() as u32).max(10).min(40);
-
-    let resized = img.resize_exact(target_width, target_height, image::imageops::FilterType::Triangle);
+    // Lanczos3 produces the sharpest text and high-frequency details on posters
+    let resized = img.resize_exact(pixel_width, pixel_height, image::imageops::FilterType::Lanczos3);
     let rgba = resized.to_rgba8();
 
     let mut lines = Vec::new();
 
-    for y in (0..target_height).step_by(2) {
+    for y in (0..pixel_height).step_by(2) {
         let mut spans = Vec::new();
-        for x in 0..target_width {
+        for x in 0..pixel_width {
             let top_pixel = rgba.get_pixel(x, y);
-            let bottom_pixel = if y + 1 < target_height {
+            let bottom_pixel = if y + 1 < pixel_height {
                 rgba.get_pixel(x, y + 1)
             } else {
                 top_pixel
@@ -63,12 +65,12 @@ pub async fn fetch_and_render_poster(poster_path: String, target_width: u32) -> 
 
 pub fn generate_ascii_fallback_poster(title: &str, year: &str) -> Vec<Line<'static>> {
     vec![
-        Line::from(Span::styled(" ┌──────────────────────┐ ", Style::default().fg(Color::Cyan))),
-        Line::from(Span::styled(" │      🎬 POSTER       │ ", Style::default().fg(Color::Cyan))),
-        Line::from(Span::styled(" ├──────────────────────┤ ", Style::default().fg(Color::Cyan))),
-        Line::from(Span::styled(format!(" │ {:^20} │ ", truncate_str(title, 20)), Style::default().fg(Color::Yellow))),
-        Line::from(Span::styled(format!(" │ {:^20} │ ", year), Style::default().fg(Color::LightGreen))),
-        Line::from(Span::styled(" └──────────────────────┘ ", Style::default().fg(Color::Cyan))),
+        Line::from(Span::styled(" ┌────────────────────────────────┐ ", Style::default().fg(Color::Cyan))),
+        Line::from(Span::styled(" │          🎬 POSTER             │ ", Style::default().fg(Color::Cyan))),
+        Line::from(Span::styled(" ├────────────────────────────────┤ ", Style::default().fg(Color::Cyan))),
+        Line::from(Span::styled(format!(" │ {:^30} │ ", truncate_str(title, 30)), Style::default().fg(Color::Yellow))),
+        Line::from(Span::styled(format!(" │ {:^30} │ ", year), Style::default().fg(Color::LightGreen))),
+        Line::from(Span::styled(" └────────────────────────────────┘ ", Style::default().fg(Color::Cyan))),
     ]
 }
 

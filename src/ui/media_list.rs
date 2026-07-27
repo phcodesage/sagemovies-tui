@@ -120,12 +120,14 @@ pub fn render_media_list(f: &mut Frame, area: Rect, app: &App) {
             generate_ascii_fallback_poster(&selected.title, &selected.display_year())
         };
 
-        let poster_p = Paragraph::new(poster_lines).block(
-            Block::default()
-                .borders(Borders::ALL)
-                .title(" 🖼️ Movie Poster ")
-                .border_style(Style::default().fg(Color::LightMagenta)),
-        );
+        let poster_p = Paragraph::new(poster_lines)
+            .alignment(ratatui::layout::Alignment::Center)
+            .block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .title(" 🖼️ Movie Poster ")
+                    .border_style(Style::default().fg(Color::LightMagenta)),
+            );
         f.render_widget(poster_p, preview_chunks[0]);
 
         // Metadata widget
