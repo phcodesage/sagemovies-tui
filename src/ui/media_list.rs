@@ -1,6 +1,5 @@
 use crate::app::App;
 use crate::models::MediaType;
-use crate::poster::generate_ascii_fallback_poster;
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
@@ -8,8 +7,9 @@ use ratatui::{
     widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap},
     Frame,
 };
+use ratatui_image::StatefulImage;
 
-pub fn render_media_list(f: &mut Frame, area: Rect, app: &App) {
+pub fn render_media_list(f: &mut Frame, area: Rect, app: &mut App) {
     if app.is_loading {
         let loading = Paragraph::new("\n\n   ⏳ Loading titles from SageMovies network...")
             .style(Style::default().fg(Color::Yellow))
@@ -101,7 +101,7 @@ pub fn render_media_list(f: &mut Frame, area: Rect, app: &App) {
     f.render_stateful_widget(list, chunks[0], &mut state);
 
     // Right Preview Panel with Movie Poster & Metadata
-    if let Some(selected) = app.get_selected_item() {
+    if let Some(selected) = app.get_selected_item().cloned() {
         let preview_chunks = Layout::default()
             .direction(Direction::Vertical)
             .constraints([Constraint::Min(10), Constraint::Length(12)])
@@ -109,26 +109,29 @@ pub fn render_media_list(f: &mut Frame, area: Rect, app: &App) {
 
         let is_fav = app.config.is_in_watchlist(selected.id);
 
-        // Poster widget: check if cached image lines exist, else generated fallback
-        let poster_lines = if let Some(path) = &selected.poster_path {
-            if let Some(cached_lines) = app.poster_cache.get(path) {
-                cached_lines.clone()
+        let poster_block = Block::default()
+            .borders(Borders::ALL)
+            .title(" 🖼️ Movie Poster ")
+            .border_style(Style::default().fg(Color::LightMagenta));
+
+        let inner_poster_area = poster_block.inner(preview_chunks[0]);
+        f.render_widget(poster_block, preview_chunks[0]);
+
+        // Render native high-res poster image if protocol is loaded, else placeholder text
+        if let Some(path) = &selected.poster_path {
+            if let Some(protocol) = app.poster_manager.get_mut(path) {
+                let image_widget = StatefulImage::default();
+                f.render_stateful_widget(image_widget, inner_poster_area, protocol);
             } else {
-                generate_ascii_fallback_poster(&selected.title, &selected.display_year())
+                let placeholder = Paragraph::new("\n\n  🖼️ Fetching picture...")
+                    .style(Style::default().fg(Color::DarkGray));
+                f.render_widget(placeholder, inner_poster_area);
             }
         } else {
-            generate_ascii_fallback_poster(&selected.title, &selected.display_year())
-        };
-
-        let poster_p = Paragraph::new(poster_lines)
-            .alignment(ratatui::layout::Alignment::Center)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .title(" 🖼️ Movie Poster ")
-                    .border_style(Style::default().fg(Color::LightMagenta)),
-            );
-        f.render_widget(poster_p, preview_chunks[0]);
+            let placeholder = Paragraph::new("\n\n  🎬 No poster picture available")
+                .style(Style::default().fg(Color::DarkGray));
+            f.render_widget(placeholder, inner_poster_area);
+        }
 
         // Metadata widget
         let preview_text = vec![

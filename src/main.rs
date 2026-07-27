@@ -8,6 +8,7 @@ mod tmdb;
 mod ui;
 
 use app::{App, InputMode, Modal, Tab};
+use image::DynamicImage;
 use iptv::get_curated_live_channels;
 use models::{MediaType, VIDEO_SERVERS};
 
@@ -18,7 +19,7 @@ use crossterm::{
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
-use ratatui::{backend::CrosstermBackend, text::Line, Terminal};
+use ratatui::{backend::CrosstermBackend, Terminal};
 use std::io;
 use tokio::sync::mpsc;
 
@@ -46,7 +47,7 @@ pub enum AppEvent {
     SearchSuccess(Vec<models::MediaItem>),
     SeasonsSuccess(Vec<models::TvSeason>),
     EpisodesSuccess(i32, Vec<models::TvEpisode>),
-    PosterLoaded(String, Vec<Line<'static>>),
+    PosterLoaded(String, DynamicImage),
     FetchError(String),
 }
 
@@ -112,7 +113,7 @@ async fn main() -> Result<()> {
         // Trigger poster load for currently highlighted title
         trigger_poster_fetch(&app, tx.clone());
 
-        terminal.draw(|f| ui::render(f, &app))?;
+        terminal.draw(|f| ui::render(f, &mut app))?;
 
         if let Some(event) = rx.recv().await {
             match event {
@@ -160,8 +161,8 @@ async fn main() -> Result<()> {
                         selected_ep_idx: 0,
                     };
                 }
-                AppEvent::PosterLoaded(poster_path, lines) => {
-                    app.poster_cache.insert(poster_path, lines);
+                AppEvent::PosterLoaded(poster_path, img) => {
+                    app.poster_manager.insert_img(poster_path, img);
                 }
                 AppEvent::FetchError(err) => {
                     app.is_loading = false;
@@ -183,11 +184,11 @@ async fn main() -> Result<()> {
 fn trigger_poster_fetch(app: &App, tx: mpsc::Sender<AppEvent>) {
     if let Some(item) = app.get_selected_item() {
         if let Some(poster_path) = &item.poster_path {
-            if app.poster_cache.get(poster_path).is_none() {
+            if !app.poster_manager.cache.contains_key(poster_path) {
                 let path = poster_path.clone();
                 tokio::spawn(async move {
-                    if let Ok(lines) = poster::fetch_and_render_poster(path.clone(), 54, 24).await {
-                        let _ = tx.send(AppEvent::PosterLoaded(path, lines)).await;
+                    if let Ok((path, img)) = poster::fetch_poster_image(path).await {
+                        let _ = tx.send(AppEvent::PosterLoaded(path, img)).await;
                     }
                 });
             }

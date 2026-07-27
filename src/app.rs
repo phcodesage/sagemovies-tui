@@ -1,7 +1,7 @@
 use crate::config::AppConfig;
 use crate::models::{build_embed_url, MediaItem, TvEpisode, TvSeason, VIDEO_SERVERS};
 use crate::player::{MediaPlayer, PlayerLauncher};
-use crate::poster::PosterCache;
+use crate::poster::PosterManager;
 use crate::tmdb::TmdbClient;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,11 +71,11 @@ pub struct App {
     pub modal: Modal,
     pub selected_media: Option<MediaItem>,
 
-    // Client, config & poster cache
+    // Client, config & poster manager
     pub tmdb: TmdbClient,
     pub config: AppConfig,
     pub preferred_player: MediaPlayer,
-    pub poster_cache: PosterCache,
+    pub poster_manager: PosterManager,
 }
 
 impl App {
@@ -103,7 +103,7 @@ impl App {
             tmdb: TmdbClient::new(),
             config,
             preferred_player,
-            poster_cache: PosterCache::new(),
+            poster_manager: PosterManager::new(),
         }
     }
 
