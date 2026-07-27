@@ -11,6 +11,7 @@ pub struct PosterManager {
 
 impl PosterManager {
     pub fn new() -> Self {
+        // Query stdio for native graphics protocol (Kitty, iTerm2, Sixel) before raw mode
         let picker = Picker::from_query_stdio().unwrap_or_else(|_| Picker::halfblocks());
         Self {
             picker,

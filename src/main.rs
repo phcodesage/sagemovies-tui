@@ -55,14 +55,15 @@ pub enum AppEvent {
 async fn main() -> Result<()> {
     let args = CliArgs::parse();
 
+    // Query terminal capabilities before entering raw mode so graphics queries succeed
+    let mut app = App::new();
+
     // Setup terminal
     enable_raw_mode()?;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
-
-    let mut app = App::new();
 
     if let Some(p) = args.player {
         match p.to_lowercase().as_str() {
