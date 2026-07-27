@@ -1,6 +1,6 @@
 [package]
 name = "sagemovies-tui"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 authors = ["Rechcel Toledo <rechceltoledo@gmail.com>", "Antigravity"]
 description = "A modern Rust based terminal user interface for SageMovies. Stream movies, TV series, anime, and live TV from your terminal."

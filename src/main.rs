@@ -21,10 +21,11 @@ use crossterm::{
 };
 use ratatui::{backend::CrosstermBackend, Terminal};
 use std::io;
+use std::process::Command;
 use tokio::sync::mpsc;
 
 #[derive(Parser, Debug)]
-#[command(name = "sagemovies-tui", version = "0.1.0", author = "Samir H. & Antigravity", about = "Stream Movies, TV Shows, Anime, and Live TV directly from your terminal.")]
+#[command(name = "sagemovies-tui", version = "0.1.3", author = "Samir H. & Antigravity", about = "Stream Movies, TV Shows, Anime, and Live TV directly from your terminal.")]
 struct CliArgs {
     /// Initial search query
     #[arg(short, long)]
@@ -37,6 +38,10 @@ struct CliArgs {
     /// Category to open (movies, tv, anime, livetv, watchlist)
     #[arg(short, long)]
     category: Option<String>,
+
+    /// Self-update sagemovies-tui to the latest version from GitHub
+    #[arg(short, long)]
+    update: bool,
 }
 
 pub enum AppEvent {
@@ -48,12 +53,21 @@ pub enum AppEvent {
     SeasonsSuccess(Vec<models::TvSeason>),
     EpisodesSuccess(i32, Vec<models::TvEpisode>),
     PosterLoaded(String, DynamicImage, Option<String>),
+    UpdateStarted,
+    UpdateSuccess,
+    UpdateError(String),
     FetchError(String),
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = CliArgs::parse();
+
+    if args.update {
+        println!("🔄 Updating SageMovies TUI to the latest version from GitHub...");
+        run_update_process()?;
+        return Ok(());
+    }
 
     // Query terminal capabilities before entering raw mode so graphics queries succeed
     let mut app = App::new();
@@ -165,6 +179,18 @@ async fn main() -> Result<()> {
                 AppEvent::PosterLoaded(poster_path, img, local_path) => {
                     app.poster_manager.insert_img(poster_path, img, local_path);
                 }
+                AppEvent::UpdateStarted => {
+                    app.is_loading = true;
+                    app.status_message = Some("🔄 Self-updating SageMovies TUI from GitHub...".to_string());
+                }
+                AppEvent::UpdateSuccess => {
+                    app.is_loading = false;
+                    app.status_message = Some("✅ Successfully updated to the latest version! Please restart app.".to_string());
+                }
+                AppEvent::UpdateError(err) => {
+                    app.is_loading = false;
+                    app.status_message = Some(format!("❌ Update failed: {}", err));
+                }
                 AppEvent::FetchError(err) => {
                     app.is_loading = false;
                     app.status_message = Some(format!("Error fetching data: {}", err));
@@ -180,6 +206,53 @@ async fn main() -> Result<()> {
 
     println!("Thank you for using SageMovies TUI!");
     Ok(())
+}
+
+fn run_update_process() -> Result<()> {
+    let repo_url = "https://github.com/phcodesage/sagemovies-tui.git";
+
+    if Command::new("cargo").arg("--version").output().map(|o| o.status.success()).unwrap_or(false) {
+        println!("📦 Updating binary using Cargo...");
+        let status = Command::new("cargo")
+            .arg("install")
+            .arg("--git")
+            .arg(repo_url)
+            .arg("--force")
+            .status()?;
+
+        if status.success() {
+            println!("✅ Successfully updated SageMovies TUI to latest version!");
+            return Ok(());
+        }
+    }
+
+    println!("📥 Updating via curl install script...");
+    let status = Command::new("bash")
+        .arg("-c")
+        .arg("curl -fsSL https://raw.githubusercontent.com/phcodesage/sagemovies-tui/main/install.sh | bash")
+        .status()?;
+
+    if status.success() {
+        println!("✅ Successfully updated SageMovies TUI!");
+    } else {
+        println!("❌ Failed to update SageMovies TUI.");
+    }
+
+    Ok(())
+}
+
+fn trigger_self_update(tx: mpsc::Sender<AppEvent>) {
+    tokio::spawn(async move {
+        let _ = tx.send(AppEvent::UpdateStarted).await;
+        match run_update_process() {
+            Ok(_) => {
+                let _ = tx.send(AppEvent::UpdateSuccess).await;
+            }
+            Err(e) => {
+                let _ = tx.send(AppEvent::UpdateError(e.to_string())).await;
+            }
+        }
+    });
 }
 
 fn trigger_poster_fetch(app: &App, tx: mpsc::Sender<AppEvent>) {
@@ -249,7 +322,11 @@ async fn handle_key_input(app: &mut App, key: event::KeyEvent, tx: mpsc::Sender<
         match key.code {
             KeyCode::Enter => {
                 app.input_mode = InputMode::Normal;
-                if !app.search_query.trim().is_empty() {
+                let trimmed = app.search_query.trim().to_lowercase();
+                if trimmed == "/update" || trimmed == "update" {
+                    app.search_query.clear();
+                    trigger_self_update(tx);
+                } else if !app.search_query.trim().is_empty() {
                     app.is_loading = true;
                     trigger_search(app.search_query.clone(), app.tmdb.clone(), tx);
                 }
@@ -345,6 +422,9 @@ async fn handle_key_input(app: &mut App, key: event::KeyEvent, tx: mpsc::Sender<
         }
         KeyCode::Char('/') | KeyCode::Char('s') if app.modal == Modal::None => {
             app.input_mode = InputMode::Search;
+        }
+        KeyCode::Char('u') => {
+            trigger_self_update(tx);
         }
         KeyCode::Char('v') => {
             if let Some(item) = app.get_selected_item().cloned() {

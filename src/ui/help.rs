@@ -8,7 +8,7 @@ use ratatui::{
 };
 
 pub fn render_help_modal(f: &mut Frame, area: Rect) {
-    let popup_area = centered_rect(70, 70, area);
+    let popup_area = centered_rect(75, 75, area);
     f.render_widget(Clear, popup_area);
 
     let help_text = vec![
@@ -24,7 +24,15 @@ pub fn render_help_modal(f: &mut Frame, area: Rect) {
         ]),
         Line::from(vec![
             Span::styled("  /  or  s         ", Style::default().fg(Color::Yellow)),
-            Span::styled("│ Open Instant Search bar", Style::default().fg(Color::White)),
+            Span::styled("│ Open Search bar (type '/update' to self-update!)", Style::default().fg(Color::White)),
+        ]),
+        Line::from(vec![
+            Span::styled("  v               ", Style::default().fg(Color::Yellow)),
+            Span::styled("│ Open 100% Original HD Poster Picture", Style::default().fg(Color::White)),
+        ]),
+        Line::from(vec![
+            Span::styled("  u  or  /update  ", Style::default().fg(Color::Yellow)),
+            Span::styled("│ Self-update SageMovies TUI from GitHub", Style::default().fg(Color::White)),
         ]),
         Line::from(vec![
             Span::styled("  Enter           ", Style::default().fg(Color::Yellow)),
