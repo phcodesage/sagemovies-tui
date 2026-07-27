@@ -1,13 +1,12 @@
 use crate::app::App;
 use crate::models::MediaType;
 use ratatui::{
-    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap},
     Frame,
 };
-use ratatui_image::StatefulImage;
 
 pub fn render_media_list(f: &mut Frame, area: Rect, app: &mut App) {
     if app.is_loading {
@@ -15,6 +14,7 @@ pub fn render_media_list(f: &mut Frame, area: Rect, app: &mut App) {
             .style(Style::default().fg(Color::Yellow))
             .block(Block::default().borders(Borders::ALL).title(" Media Catalog "));
         f.render_widget(loading, area);
+        app.poster_rect = None;
         return;
     }
 
@@ -23,6 +23,7 @@ pub fn render_media_list(f: &mut Frame, area: Rect, app: &mut App) {
             .style(Style::default().fg(Color::DarkGray))
             .block(Block::default().borders(Borders::ALL).title(" Media Catalog "));
         f.render_widget(empty, area);
+        app.poster_rect = None;
         return;
     }
 
@@ -111,31 +112,30 @@ pub fn render_media_list(f: &mut Frame, area: Rect, app: &mut App) {
 
         let poster_block = Block::default()
             .borders(Borders::ALL)
-            .title(" 🖼️ Movie Poster (Press 'v' for Full HD Picture) ")
+            .title(" 🖼️ Movie Poster (Press 'v' for Full HD) ")
             .border_style(Style::default().fg(Color::LightMagenta));
 
         let inner_poster_area = poster_block.inner(preview_chunks[0]);
         f.render_widget(poster_block, preview_chunks[0]);
 
+        // Store the inner poster area so main.rs can render the inline image AFTER draw
+        if selected.poster_path.is_some() {
+            app.poster_rect = Some(inner_poster_area);
+        } else {
+            app.poster_rect = None;
+            let placeholder = Paragraph::new("\n\n  🎬 No poster available")
+                .style(Style::default().fg(Color::DarkGray));
+            f.render_widget(placeholder, inner_poster_area);
+        }
+
+        // If poster is still loading, show placeholder text inside the area
         if let Some(path) = &selected.poster_path {
-            if let Some(poster_data) = app.poster_manager.get_mut(path) {
-                if let Some(protocol) = &mut poster_data.protocol {
-                    let image_widget = StatefulImage::default();
-                    f.render_stateful_widget(image_widget, inner_poster_area, protocol);
-                } else {
-                    let poster_p = Paragraph::new(poster_data.high_res_halfblocks.clone())
-                        .alignment(Alignment::Center);
-                    f.render_widget(poster_p, inner_poster_area);
-                }
-            } else {
-                let placeholder = Paragraph::new("\n\n  🖼️ Fetching picture...")
+            if app.poster_manager.get(path).is_none() {
+                let placeholder = Paragraph::new("\n\n  🖼️ Loading poster...")
                     .style(Style::default().fg(Color::DarkGray));
                 f.render_widget(placeholder, inner_poster_area);
             }
-        } else {
-            let placeholder = Paragraph::new("\n\n  🎬 No poster picture available")
-                .style(Style::default().fg(Color::DarkGray));
-            f.render_widget(placeholder, inner_poster_area);
+            // If poster data IS loaded, leave the area empty — main.rs renders the image directly
         }
 
         // Metadata widget
@@ -163,7 +163,7 @@ pub fn render_media_list(f: &mut Frame, area: Rect, app: &mut App) {
             Line::from(""),
             Line::from(vec![
                 Span::styled("Controls: ", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-                Span::styled("[v] Open Original HD Picture | [p] Play | [f] Fav | [/] Search", Style::default().fg(Color::White)),
+                Span::styled("[v] HD Picture | [Enter] Details | [p] Play | [f] Fav | [/] Search", Style::default().fg(Color::White)),
             ]),
         ];
 
@@ -177,5 +177,7 @@ pub fn render_media_list(f: &mut Frame, area: Rect, app: &mut App) {
             .wrap(Wrap { trim: true });
 
         f.render_widget(meta_p, preview_chunks[1]);
+    } else {
+        app.poster_rect = None;
     }
 }

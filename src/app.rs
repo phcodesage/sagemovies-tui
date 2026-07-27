@@ -3,6 +3,7 @@ use crate::models::{build_embed_url, MediaItem, TvEpisode, TvSeason, VIDEO_SERVE
 use crate::player::{MediaPlayer, PlayerLauncher};
 use crate::poster::PosterManager;
 use crate::tmdb::TmdbClient;
+use ratatui::layout::Rect;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -76,6 +77,9 @@ pub struct App {
     pub config: AppConfig,
     pub preferred_player: MediaPlayer,
     pub poster_manager: PosterManager,
+
+    // Poster area rect for direct inline image rendering
+    pub poster_rect: Option<Rect>,
 }
 
 impl App {
@@ -104,6 +108,7 @@ impl App {
             config,
             preferred_player,
             poster_manager: PosterManager::new(),
+            poster_rect: None,
         }
     }
 

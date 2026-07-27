@@ -8,7 +8,6 @@ mod tmdb;
 mod ui;
 
 use app::{App, InputMode, Modal, Tab};
-use image::DynamicImage;
 use iptv::get_curated_live_channels;
 use models::{MediaType, VIDEO_SERVERS};
 
@@ -20,12 +19,12 @@ use crossterm::{
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
 use ratatui::{backend::CrosstermBackend, Terminal};
-use std::io;
+use std::io::{self, Write};
 use std::process::Command;
 use tokio::sync::mpsc;
 
 #[derive(Parser, Debug)]
-#[command(name = "sagemovies-tui", version = "0.1.3", author = "Samir H. & Antigravity", about = "Stream Movies, TV Shows, Anime, and Live TV directly from your terminal.")]
+#[command(name = "sagemovies-tui", version = env!("CARGO_PKG_VERSION"), author = "Rechcel Toledo & Antigravity", about = "Stream Movies, TV Shows, Anime, and Live TV directly from your terminal.")]
 struct CliArgs {
     /// Initial search query
     #[arg(short, long)]
@@ -52,7 +51,7 @@ pub enum AppEvent {
     SearchSuccess(Vec<models::MediaItem>),
     SeasonsSuccess(Vec<models::TvSeason>),
     EpisodesSuccess(i32, Vec<models::TvEpisode>),
-    PosterLoaded(String, DynamicImage, Option<String>),
+    PosterLoaded(String, Vec<u8>, Option<String>),
     UpdateStarted,
     UpdateSuccess,
     UpdateError(String),
@@ -69,7 +68,6 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
-    // Query terminal capabilities before entering raw mode so graphics queries succeed
     let mut app = App::new();
 
     // Setup terminal
@@ -123,6 +121,9 @@ async fn main() -> Result<()> {
         }
     });
 
+    // Track which poster we last rendered inline to avoid redundant writes
+    let mut last_inline_poster: Option<String> = None;
+
     // Main loop
     loop {
         // Trigger poster load for currently highlighted title
@@ -130,32 +131,39 @@ async fn main() -> Result<()> {
 
         terminal.draw(|f| ui::render(f, &mut app))?;
 
+        // After ratatui draw completes, render the poster image directly using iTerm2 protocol
+        render_poster_inline(&app, &mut last_inline_poster);
+
         if let Some(event) = rx.recv().await {
             match event {
                 AppEvent::Input(key) => {
                     if handle_key_input(&mut app, key, tx.clone()).await? {
-                        break; // Exit app
+                        break;
                     }
                 }
                 AppEvent::FetchMoviesSuccess(items) => {
                     app.is_loading = false;
                     app.items = items;
                     app.status_message = Some(format!("Loaded {} popular movies.", app.items.len()));
+                    last_inline_poster = None;
                 }
                 AppEvent::FetchTvSuccess(items) => {
                     app.is_loading = false;
                     app.items = items;
                     app.status_message = Some(format!("Loaded {} popular TV series.", app.items.len()));
+                    last_inline_poster = None;
                 }
                 AppEvent::FetchAnimeSuccess(items) => {
                     app.is_loading = false;
                     app.items = items;
                     app.status_message = Some(format!("Loaded {} anime titles.", app.items.len()));
+                    last_inline_poster = None;
                 }
                 AppEvent::SearchSuccess(items) => {
                     app.is_loading = false;
                     app.items = items;
                     app.status_message = Some(format!("Found {} search results for '{}'.", app.items.len(), app.search_query));
+                    last_inline_poster = None;
                 }
                 AppEvent::SeasonsSuccess(seasons) => {
                     app.is_loading = false;
@@ -176,8 +184,9 @@ async fn main() -> Result<()> {
                         selected_ep_idx: 0,
                     };
                 }
-                AppEvent::PosterLoaded(poster_path, img, local_path) => {
-                    app.poster_manager.insert_img(poster_path, img, local_path);
+                AppEvent::PosterLoaded(poster_path, png_bytes, local_path) => {
+                    app.poster_manager.insert(poster_path, png_bytes, local_path);
+                    last_inline_poster = None; // Force re-render
                 }
                 AppEvent::UpdateStarted => {
                     app.is_loading = true;
@@ -206,6 +215,42 @@ async fn main() -> Result<()> {
 
     println!("Thank you for using SageMovies TUI!");
     Ok(())
+}
+
+/// Render the poster image directly to stdout using iTerm2 inline image protocol
+/// after ratatui has finished drawing the frame.
+fn render_poster_inline(app: &App, last_rendered: &mut Option<String>) {
+    let rect = match app.poster_rect {
+        Some(r) if r.width > 0 && r.height > 0 => r,
+        _ => return,
+    };
+
+    let item = match app.get_selected_item() {
+        Some(i) => i,
+        None => return,
+    };
+
+    let poster_path = match &item.poster_path {
+        Some(p) => p,
+        None => return,
+    };
+
+    // Skip if we already rendered this exact poster
+    if let Some(ref last) = last_rendered {
+        if last == poster_path {
+            return;
+        }
+    }
+
+    let data = match app.poster_manager.get(poster_path) {
+        Some(d) if !d.raw_png_bytes.is_empty() => d,
+        _ => return,
+    };
+
+    let mut stdout = io::stdout();
+    if poster::render_inline_image(&mut stdout, rect, &data.raw_png_bytes).is_ok() {
+        *last_rendered = Some(poster_path.clone());
+    }
 }
 
 fn run_update_process() -> Result<()> {
@@ -258,11 +303,11 @@ fn trigger_self_update(tx: mpsc::Sender<AppEvent>) {
 fn trigger_poster_fetch(app: &App, tx: mpsc::Sender<AppEvent>) {
     if let Some(item) = app.get_selected_item() {
         if let Some(poster_path) = &item.poster_path {
-            if !app.poster_manager.cache.contains_key(poster_path) {
+            if app.poster_manager.get(poster_path).is_none() {
                 let path = poster_path.clone();
                 tokio::spawn(async move {
-                    if let Ok((path, img, local_path)) = poster::fetch_poster_image(path).await {
-                        let _ = tx.send(AppEvent::PosterLoaded(path, img, local_path)).await;
+                    if let Ok((path, png_bytes, local_path)) = poster::fetch_poster_image(path).await {
+                        let _ = tx.send(AppEvent::PosterLoaded(path, png_bytes, local_path)).await;
                     }
                 });
             }
@@ -429,12 +474,12 @@ async fn handle_key_input(app: &mut App, key: event::KeyEvent, tx: mpsc::Sender<
         KeyCode::Char('v') => {
             if let Some(item) = app.get_selected_item().cloned() {
                 if let Some(poster_path) = &item.poster_path {
-                    if let Some(data) = app.poster_manager.get_mut(poster_path) {
+                    if let Some(data) = app.poster_manager.get(poster_path) {
                         if let Some(local_path) = &data.local_file_path {
                             poster::open_original_hd_picture(local_path);
-                            app.status_message = Some(format!("🖼️ Opened original HD poster picture for '{}'", item.title));
+                            app.status_message = Some(format!("🖼️ Opened original HD poster for '{}'", item.title));
                         } else {
-                            app.status_message = Some("🖼️ Poster picture is still downloading... try again in a second.".to_string());
+                            app.status_message = Some("🖼️ Poster is still downloading... try again.".to_string());
                         }
                     }
                 }
@@ -475,7 +520,6 @@ async fn handle_key_input(app: &mut App, key: event::KeyEvent, tx: mpsc::Sender<
                                 }
                             });
                         } else {
-                            // Direct server selection for Movie or Live TV
                             app.modal = Modal::ServerSelect {
                                 season_num: None,
                                 episode_num: None,
